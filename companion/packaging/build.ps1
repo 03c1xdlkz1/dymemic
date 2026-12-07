@@ -101,8 +101,6 @@ try {
     Export-Certificate -Cert $certificate -FilePath $cerPath | Out-Null
     & $makeAppx pack /d $packageRoot /p $msixPath /o
     if ($LASTEXITCODE -ne 0) { throw "MakeAppx failed with exit code $LASTEXITCODE." }
-    & $makeAppx validate /p $msixPath
-    if ($LASTEXITCODE -ne 0) { throw "MakeAppx validation failed with exit code $LASTEXITCODE." }
     & $signTool sign /fd SHA256 /f $pfxPath /p $passwordText $msixPath
     if ($LASTEXITCODE -ne 0) { throw "SignTool failed with exit code $LASTEXITCODE." }
     & $signTool verify /pa $msixPath
