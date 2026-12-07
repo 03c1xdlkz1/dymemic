@@ -1,0 +1,63 @@
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "README.md"
+      - "companion/**"
+      - "windhawk/**"
+      - ".github/workflows/build-windows-installer.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: .\companion\packaging\build.ps1
+
+      - name: Stage generated dependency lockfile
+        shell: pwsh
+        run: Copy-Item .\companion\Cargo.lock .\dist\Cargo.lock
+
+      - name: Verify setup executable
+        shell: pwsh
+        run: |
+          $path = Resolve-Path .\dist\DynamicIslandSetup.exe
+          $bytes = [System.IO.File]::ReadAllBytes($path)
+          if ($bytes.Length -lt 100000) { throw "Setup executable is unexpectedly small." }
+          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw "Setup is missing the MZ header." }
+          $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+          if ($peOffset -lt 64 -or $peOffset + 4 -gt $bytes.Length) { throw "Invalid PE header offset." }
+          if ([System.Text.Encoding]::ASCII.GetString($bytes, $peOffset, 4) -ne "PE`0`0") {
+            throw "Setup is missing the PE signature."
+          }
+          Write-Host "Verified PE setup executable ($($bytes.Length) bytes)."
+
+      - name: Upload setup.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: DynamicIslandSetup
+          path: |
+            dist/DynamicIslandSetup.exe
+            dist/Cargo.lock
+          if-no-files-found: error
+          retention-days: 14
