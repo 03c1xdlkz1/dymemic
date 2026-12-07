@@ -4,10 +4,12 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::thread;
 use std::time::Duration;
-use windows::core::HSTRING;
+use windows::core::{HSTRING, Result as WinResult};
+use windows::UI::Notifications::NotificationKinds;
 use windows::UI::Notifications::Management::{
-    NotificationKinds, UserNotificationListener, UserNotificationListenerAccessStatus,
+    UserNotificationListener, UserNotificationListenerAccessStatus,
 };
+use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
 
 const PIPE_NAME: &str = r"\\.\pipe\DynamicIslandMessenger";
 
@@ -58,9 +60,7 @@ fn send_notification(app: &str, title: &str, body: &str, app_id: &str) -> bool {
 fn latest_notification(
     listener: &UserNotificationListener,
 ) -> windows::core::Result<Option<(String, String, String, String)>> {
-    let notifications = futures::executor::block_on(
-        listener.GetNotificationsAsync(NotificationKinds::Toast)?,
-    )?;
+    let notifications = listener.GetNotificationsAsync(NotificationKinds::Toast)?.get()?;
     let count = notifications.Size()?;
     if count == 0 {
         return Ok(None);
@@ -112,9 +112,9 @@ fn latest_notification(
 }
 
 fn run() -> windows::core::Result<()> {
-    let _apartment = windows::core::initialize_mta()?;
+    let _apartment = WinRtApartment::initialize()?;
     let listener = UserNotificationListener::Current()?;
-    let access = futures::executor::block_on(listener.RequestAccessAsync()?)?;
+    let access = listener.RequestAccessAsync()?.get()?;
     if access != UserNotificationListenerAccessStatus::Allowed {
         log_line(&format!("Notification access denied: {access:?}"));
         return Ok(());
@@ -139,6 +139,25 @@ fn run() -> windows::core::Result<()> {
             Err(error) => log_line(&format!("Notification query failed: {error}")),
         }
         thread::sleep(Duration::from_secs(2));
+    }
+}
+
+struct WinRtApartment;
+
+impl WinRtApartment {
+    fn initialize() -> WinResult<Self> {
+        unsafe {
+            RoInitialize(RO_INIT_MULTITHREADED)?;
+        }
+        Ok(Self)
+    }
+}
+
+impl Drop for WinRtApartment {
+    fn drop(&mut self) {
+        unsafe {
+            RoUninitialize();
+        }
     }
 }
 
