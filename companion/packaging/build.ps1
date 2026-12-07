@@ -95,10 +95,12 @@ $cerPath = Join-Path $outputRoot "DynamicIslandMessenger.cer"
 $msixPath = Join-Path $outputRoot "DynamicIslandCompanion.msix"
 $setupPath = Join-Path $outputRoot "DynamicIslandSetup.exe"
 $certificateStorePath = "Cert:\CurrentUser\My\$($certificate.Thumbprint)"
+$verificationStorePath = "Cert:\CurrentUser\Root\$($certificate.Thumbprint)"
 
 try {
     Export-PfxCertificate -Cert $certificate -FilePath $pfxPath -Password $password | Out-Null
     Export-Certificate -Cert $certificate -FilePath $cerPath | Out-Null
+    Import-Certificate -FilePath $cerPath -CertStoreLocation "Cert:\CurrentUser\Root" | Out-Null
     & $makeAppx pack /d $packageRoot /p $msixPath /o
     if ($LASTEXITCODE -ne 0) { throw "MakeAppx failed with exit code $LASTEXITCODE." }
     & $signTool sign /fd SHA256 /f $pfxPath /p $passwordText $msixPath
@@ -113,5 +115,6 @@ try {
 } finally {
     Remove-Item -Force -ErrorAction SilentlyContinue $pfxPath
     Remove-Item -Force -ErrorAction SilentlyContinue $certificateStorePath
+    Remove-Item -Force -ErrorAction SilentlyContinue $verificationStorePath
     Remove-Item -Force -ErrorAction SilentlyContinue $cerPath
 }
