@@ -30,25 +30,9 @@ jobs:
         shell: pwsh
         run: choco install innosetup --yes --no-progress
 
-      - name: Generate dependency lockfile
-        shell: pwsh
-        run: cargo generate-lockfile --manifest-path .\companion\Cargo.toml
-
-      - name: Upload generated Cargo lockfile for initial pinning
-        uses: actions/upload-artifact@v4
-        with:
-          name: CargoLockBootstrap
-          path: companion/Cargo.lock
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Build installer
         shell: pwsh
         run: .\companion\packaging\build.ps1
-
-      - name: Stage generated dependency lockfile
-        shell: pwsh
-        run: Copy-Item .\companion\Cargo.lock .\dist\Cargo.lock
 
       - name: Verify setup executable
         shell: pwsh
@@ -68,8 +52,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DynamicIslandSetup
-          path: |
-            dist/DynamicIslandSetup.exe
-            dist/Cargo.lock
+          path: dist/DynamicIslandSetup.exe
           if-no-files-found: error
           retention-days: 14

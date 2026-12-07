@@ -37,7 +37,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $packageRoot "Assets") | Ou
 
 Push-Location $companionRoot
 try {
-    cargo build --release --target x86_64-pc-windows-msvc
+    cargo build --locked --release --target x86_64-pc-windows-msvc
     if ($LASTEXITCODE -ne 0) { throw "Cargo build failed with exit code $LASTEXITCODE." }
 } finally {
     Pop-Location
