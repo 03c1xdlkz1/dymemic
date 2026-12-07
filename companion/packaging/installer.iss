@@ -24,8 +24,6 @@ Name: "{group}\Windhawk mod source"; Filename: "{userdocs}\DynamicIslandMessenge
 Name: "{autodesktop}\Windhawk mod source"; Filename: "{userdocs}\DynamicIslandMessenger\DynamicIslandMessenger.wh.cpp"
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""Import-Certificate -FilePath '{app}\DynamicIslandMessenger.cer' -CertStoreLocation 'Cert:\CurrentUser\TrustedPeople' | Out-Null; Add-AppxPackage -Path '{app}\DynamicIslandCompanion.msix'; $package = Get-AppxPackage -Name 'DynamicIslandMessenger.Companion'; if ($package) {{ Start-Process explorer.exe -ArgumentList ('shell:AppsFolder\' + $package.PackageFamilyName + '!App') }}"""; Flags: postinstall waituntilterminated; StatusMsg: "Installing the notification companion..."
+Filename: "{sys}\certutil.exe"; Parameters: "-addstore -f TrustedPeople ""{app}\DynamicIslandMessenger.cer"""; Flags: runhidden waituntilterminated; StatusMsg: "Adding the local package certificate..."
+Filename: "{app}\DynamicIslandCompanion.msix"; Description: "Open App Installer to install notification companion"; Flags: postinstall shellexec skipifsilent
 Filename: "explorer.exe"; Parameters: """{userdocs}\DynamicIslandMessenger"""; Description: "Open the Windhawk mod source folder"; Flags: postinstall shellexec skipifsilent
-
-[UninstallRun]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""$package = Get-AppxPackage -Name 'DynamicIslandMessenger.Companion'; if ($package) {{ Remove-AppxPackage -Package $package.PackageFullName }}"""; Flags: runhidden waituntilterminated

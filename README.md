@@ -14,21 +14,24 @@ powershell -ExecutionPolicy Bypass -File .\companion\packaging\build.ps1
 ```
 
 The build produces `dist\DynamicIslandSetup.exe`. It signs the MSIX with a
-local self-signed development certificate, installs the companion, and places
-the Windhawk source in Documents. This certificate is for local sideloading,
-not public distribution.
+local self-signed development certificate and includes the companion and
+Windhawk source. This certificate is for local sideloading, not public
+distribution.
 
 ## Install the Windhawk mod
 
-After setup, open Windhawk, create a new mod, and paste the contents of
+During setup, Windows adds the local certificate and opens App Installer for
+you to confirm installation of the companion MSIX. This is a Windows dialog;
+the installer does not use PowerShell. After confirming, open Windhawk, create
+a new mod, and paste the contents of
 `Documents\DynamicIslandMessenger\DynamicIslandMessenger.wh.cpp` into its
 editor. Compile and enable it. The installer cannot silently import source
 through Windhawk's UI, so this step is manual.
 
 The companion requests notification access from Windows and sends notification
-text to the mod over `\\.\pipe\DynamicIslandMessenger`. Keep the companion
-running; it is launched after installation and can also be started from the
-Start menu. Media control runs directly in the Windhawk mod.
+text to the mod over `\\.\pipe\DynamicIslandMessenger`. Launch the companion
+from the Start menu after installation. Uninstall the companion from Windows
+Settings > Apps. Media control runs directly in the Windhawk mod.
 
 ## Files
 
