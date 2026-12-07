@@ -9,6 +9,7 @@ $outputRoot = Join-Path $repoRoot "dist"
 $packageRoot = Join-Path $outputRoot "msix-stage"
 $manifestSource = Join-Path $PSScriptRoot "AppxManifest.xml"
 $manifestOutput = Join-Path $packageRoot "AppxManifest.xml"
+$verificationRoot = Join-Path $outputRoot "msix-verify-stage"
 
 function Find-SdkTool([string]$name) {
     $command = Get-Command $name -ErrorAction SilentlyContinue
@@ -33,6 +34,7 @@ if (-not (Test-Path $IsccPath)) {
 
 New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $packageRoot
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $verificationRoot
 New-Item -ItemType Directory -Force -Path (Join-Path $packageRoot "Assets") | Out-Null
 
 Push-Location $companionRoot
@@ -95,19 +97,62 @@ $cerPath = Join-Path $outputRoot "DynamicIslandMessenger.cer"
 $msixPath = Join-Path $outputRoot "DynamicIslandCompanion.msix"
 $setupPath = Join-Path $outputRoot "DynamicIslandSetup.exe"
 $certificateStorePath = "Cert:\CurrentUser\My\$($certificate.Thumbprint)"
-$verificationStorePath = "Cert:\CurrentUser\Root\$($certificate.Thumbprint)"
 
 try {
     Export-PfxCertificate -Cert $certificate -FilePath $pfxPath -Password $password | Out-Null
     Export-Certificate -Cert $certificate -FilePath $cerPath | Out-Null
-    Import-Certificate -FilePath $cerPath -CertStoreLocation "Cert:\CurrentUser\Root" | Out-Null
+    Write-Host "Packaging MSIX..."
     & $makeAppx pack /d $packageRoot /p $msixPath /o
     if ($LASTEXITCODE -ne 0) { throw "MakeAppx failed with exit code $LASTEXITCODE." }
+    Write-Host "Signing MSIX..."
     & $signTool sign /fd SHA256 /f $pfxPath /p $passwordText $msixPath
     if ($LASTEXITCODE -ne 0) { throw "SignTool failed with exit code $LASTEXITCODE." }
-    & $signTool verify /pa $msixPath
-    if ($LASTEXITCODE -ne 0) { throw "MSIX signature verification failed with exit code $LASTEXITCODE." }
 
+    Write-Host "Validating signed MSIX structure..."
+    & $makeAppx unpack /p $msixPath /d $verificationRoot
+    if ($LASTEXITCODE -ne 0) { throw "MakeAppx unpack validation failed with exit code $LASTEXITCODE." }
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    Add-Type -AssemblyName System.Security
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($msixPath)
+    try {
+        $signatureEntry = $archive.GetEntry("AppxSignature.p7x")
+        if (-not $signatureEntry) { throw "Signed MSIX is missing AppxSignature.p7x." }
+        $signatureStream = $signatureEntry.Open()
+        $signatureBuffer = New-Object System.IO.MemoryStream
+        try {
+            $signatureStream.CopyTo($signatureBuffer)
+            [byte[]]$signatureBytes = $signatureBuffer.ToArray()
+        } finally {
+            $signatureStream.Dispose()
+            $signatureBuffer.Dispose()
+        }
+    } finally {
+        $archive.Dispose()
+    }
+
+    if ($signatureBytes.Length -le 4 -or
+        $signatureBytes[0] -ne 0x50 -or $signatureBytes[1] -ne 0x4B -or
+        $signatureBytes[2] -ne 0x43 -or $signatureBytes[3] -ne 0x58) {
+        throw "MSIX signature has an invalid PKCX header."
+    }
+    [byte[]]$cmsBytes = $signatureBytes[4..($signatureBytes.Length - 1)]
+    $signedCms = New-Object System.Security.Cryptography.Pkcs.SignedCms
+    $signedCms.Decode($cmsBytes)
+    $signedCms.CheckSignature($true)
+    $matchingSigner = $false
+    foreach ($signerInfo in $signedCms.SignerInfos) {
+        if ($signerInfo.Certificate -and
+            $signerInfo.Certificate.Thumbprint -eq $certificate.Thumbprint) {
+            $matchingSigner = $true
+        }
+    }
+    if (-not $matchingSigner) {
+        throw "MSIX signature does not match the temporary signing certificate."
+    }
+    Write-Host "Verified the MSIX CMS signature and temporary signing certificate."
+
+    Write-Host "Building setup executable..."
     & $IsccPath "/DRepoRoot=$repoRoot" "/DOutputRoot=$outputRoot" `
         (Join-Path $PSScriptRoot "installer.iss")
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
@@ -115,6 +160,6 @@ try {
 } finally {
     Remove-Item -Force -ErrorAction SilentlyContinue $pfxPath
     Remove-Item -Force -ErrorAction SilentlyContinue $certificateStorePath
-    Remove-Item -Force -ErrorAction SilentlyContinue $verificationStorePath
     Remove-Item -Force -ErrorAction SilentlyContinue $cerPath
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $verificationRoot
 }

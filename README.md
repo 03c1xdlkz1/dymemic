@@ -59,8 +59,11 @@ powershell -ExecutionPolicy Bypass -File .\companion\packaging\build.ps1
 
 The build creates `dist\DynamicIslandSetup.exe`. PowerShell is used only by
 this developer/CI build script; it is not started by setup or uninstall. The
-build generates a temporary self-signed certificate, signs and validates the
-MSIX, then deletes the temporary PFX and private certificate-store entry.
+build generates a temporary self-signed certificate, signs the MSIX, validates
+its package structure, and cryptographically checks its embedded CMS signature
+against the temporary signer. It does not assert that the development
+certificate chains to a public or trusted CA. The build then deletes the
+temporary PFX and private certificate-store entry.
 
 ## Project files
 
